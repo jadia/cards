@@ -113,7 +113,7 @@ You need Node 20 or newer.
 
 ```bash
 git pull
-node tools/lock.mjs decrypt     # asks for the password and writes page.html
+node tools/lock.mjs decrypt     # needs the password, writes page.html
 # edit page.html
 node tools/lock.mjs encrypt     # needs no password
 git add page.enc.json
@@ -121,11 +121,19 @@ git commit -m "feat: update the page"
 git push
 ```
 
+**Skip typing the password:** on your own computer, save it as one line in a file named `.password` in this folder. The script reads it from there, and git ignores the file.
+
 If you already have the latest `page.html`, skip `decrypt`. Always start with `git pull`, because the public key changes whenever the password does.
 
 ## Change the password
 
-You do this on GitHub, and it works from a phone. **You never give the password to an AI agent**, neither the old one nor the new one.
+### On your computer, with an AI agent
+
+Tell the agent the current password and the new one, and ask it to change the password. It runs `setup`, pushes the result and updates the copy on GitHub.
+
+### On GitHub, also from a phone
+
+No agent sees a password this way.
 
 1. Open [the repo's secrets](https://github.com/jadia/cards/settings/secrets/actions).
 2. Add a secret named `CARDS_PASSWORD_OLD` with your **current** password.
@@ -134,7 +142,7 @@ You do this on GitHub, and it works from a phone. **You never give the password 
 5. Open the page and unlock it with the new password. Your devices ask for it again.
 6. Delete the `CARDS_PASSWORD_OLD` secret.
 
-**Why does it need the old password?** The page can only be opened with it. The workflow opens the page in memory, makes a completely new pair of keys, locks the page with them and commits the result. Nothing readable is saved or printed. Because the keys are new, the old password can't open anything made after the change, even with the old files from git history.
+**Why does it need the old password?** The page can only be opened with it. The script opens the page in memory, makes a completely new pair of keys, locks the page with them and commits the result. Nothing readable is saved or printed. Because the keys are new, the old password can't open anything made after the change, even with the old files from git history.
 
 If the run fails, nothing has changed and your current password still works on the page. The error on the run's page says what to fix.
 
@@ -142,9 +150,9 @@ If the run fails, nothing has changed and your current password still works on t
 
 | You want to | What to do | Needs the password? |
 |---|---|---|
-| Change what the page says | [Update the page](#update-the-page), or ask an AI agent and give it `page.html` | Only to get `page.html` back with `decrypt` |
+| Change what the page says | Ask an AI agent and give it the password, or [do it yourself](#update-the-page) | Yes, or a current `page.html` |
 | Change the look of the lock screen | Edit `index.html` and push | No |
-| Change the password | [The steps above](#change-the-password) | Yes, typed by you on GitHub |
+| Change the password | [The steps above](#change-the-password) | Yes, the current and the new one |
 | Set a new one after forgetting it | Nobody can recover it. Delete the `keys` folder, save a new `CARDS_PASSWORD`, run **Set password**, then `git pull`, `encrypt` and push. This needs a saved `page.html` | A new one |
 | Act on a leaked password | Change it. Then assume that someone has read the versions up to that day, because those stay in git history | Yes |
 | Lock a lost phone out | Change the password. The key saved on that phone stops working on the site | Yes |
@@ -156,11 +164,14 @@ Keep a copy of `page.html` somewhere private. It's your backup if you ever forge
 
 ## Working with an AI agent
 
-Point the agent at this repo. [CLAUDE.md](CLAUDE.md) tells it the rules, the commands and what it must never do.
+Point the agent at this repo. [CLAUDE.md](CLAUDE.md) tells it the rules and the commands. It needs a way to read the current page, and there are two:
 
-- **It can do alone:** change the page if you give it `page.html`, change the lock screen, and push.
-- **It needs you for:** anything with the password. You run `decrypt` on your own computer and type it there, or you save it as a secret on GitHub.
-- **Don't paste the password into a chat.** Chats are saved. If it happens, change the password.
+1. **Give it the password.** This is the easy way. The agent unlocks the page, edits it, locks it again and pushes. You don't need to find or send any file. For example: "Update my cards page. The password is ... Change this and that."
+2. **Give it `page.html`.** Use this if you don't want to share the password. The agent edits that file and locks it with the public key. Make sure it's the latest version, because it replaces the live page.
+
+On your own laptop you only give the password once. The agent keeps it in `.password`, which never goes to GitHub.
+
+The chat with the agent also keeps a copy of the password. That's a fair trade for a page like this one, as long as you don't use the same password anywhere else. Some agents won't handle passwords at all. Then save it in `.password` yourself, or use the second way.
 
 ## What it doesn't protect against
 

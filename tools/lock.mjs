@@ -2,7 +2,8 @@
 // Locks and unlocks the page. Needs Node 20 or newer and no packages.
 //   node tools/lock.mjs setup      make the keys, or change the password (run by the "Set password" workflow)
 //   node tools/lock.mjs encrypt    page.html -> page.enc.json (needs no password)
-//   node tools/lock.mjs decrypt    page.enc.json -> page.html (asks for the password)
+//   node tools/lock.mjs decrypt    page.enc.json -> page.html (needs the password)
+// The password comes from CARDS_PASSWORD, then from a file named .password (ignored by git), then it asks.
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { webcrypto } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -27,6 +28,7 @@ async function unwrap(password) {
 }
 const stop = m => { console.log((process.env.GITHUB_ACTIONS ? '::error::' : '') + m); process.exit(1); };
 const env = n => (process.env[n] || '').trim();
+const filed = () => has('.password') ? readFileSync(path('.password'), 'utf8').trim() : '';
 
 async function newKeys(password) {
   const pair = await subtle.generateKey({ ...RSA, modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]) }, true, ['encrypt', 'decrypt']);
@@ -50,7 +52,7 @@ async function openPage(pkcs8) {
 }
 
 async function setup() {
-  const now = env('CARDS_PASSWORD'), old = env('CARDS_PASSWORD_OLD');
+  const now = env('CARDS_PASSWORD') || filed(), old = env('CARDS_PASSWORD_OLD') || filed();
   if (!now) stop('The CARDS_PASSWORD secret is missing.');
   if (now.length < 8) stop('CARDS_PASSWORD is too short. Use at least 8 characters. Longer is safer.');
   if (!has('keys/private.enc.json')) {
@@ -65,6 +67,7 @@ async function setup() {
   const keys = await newKeys(now), page = has('page.enc.json') && await sealPage(keys.pub, await openPage(pkcs8));
   saveKeys(keys);
   if (page) save('page.enc.json', page);
+  if (has('.password')) writeFileSync(path('.password'), now + '\n');
   console.log('The password is changed, and the page is locked again with new keys.');
 }
 async function encrypt() {
@@ -74,7 +77,7 @@ async function encrypt() {
   console.log('page.enc.json is ready to commit.');
 }
 async function decrypt() {
-  const pkcs8 = await unwrap(env('CARDS_PASSWORD') || await ask('Password: '));
+  const pkcs8 = await unwrap(env('CARDS_PASSWORD') || filed() || await ask('Password: '));
   if (!pkcs8) stop('That password does not work.');
   writeFileSync(path('page.html'), Buffer.from(await openPage(pkcs8)));
   console.log('page.html is written. Git ignores it, so keep it that way.');

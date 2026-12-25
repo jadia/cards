@@ -1,5 +1,6 @@
 # The readable page. Never commit it.
 page.html
+.password
 *.plain.html
 
 node_modules/
