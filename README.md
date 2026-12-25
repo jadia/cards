@@ -17,7 +17,7 @@ So nothing here is hidden behind a check. The page is **encrypted**, and the pas
 There are three locks, one inside the other. Each one protects the key to the next.
 
 ```mermaid
-flowchart LR
+flowchart TB
     P([Password]) -->|"PBKDF2<br/>1,000,000 rounds"| A[Password key]
     A -->|AES-GCM opens| B[Private key]
     B -->|RSA-OAEP opens| C[Page key]
@@ -96,7 +96,7 @@ The small `iv` value in the files is a random starting point for AES-GCM. It isn
 ## How deployment works
 
 ```mermaid
-flowchart LR
+flowchart TB
     E["Edit page.html<br/>(your machine)"] -->|lock.mjs encrypt| F[page.enc.json]
     F -->|git push| G[master branch]
     G -->|GitHub Pages| H[jadia.dev/cards]
