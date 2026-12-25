@@ -39,7 +39,7 @@ Pages serves the `master` branch as it is. There is no deploy workflow, because 
 
 ## First setup (the owner's steps)
 
-1. **Settings > Secrets and variables > Actions > New repository secret.** Name `CARDS_PASSWORD`, at least 14 characters. Four or more random words, used nowhere else.
+1. **Settings > Secrets and variables > Actions > New repository secret.** Name `CARDS_PASSWORD`, at least 8 characters. Longer is safer: four or more random words, used nowhere else, is best.
 2. **Actions > Set password > Run workflow.** It commits the two files in `keys/`.
 3. `git pull`, put `page.html` in the folder, run `node tools/lock.mjs encrypt`, then commit `page.enc.json`.
 4. Make the repo public: **Settings > General > Danger Zone > Change visibility**. Free GitHub accounts need this for Pages.
