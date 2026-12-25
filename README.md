@@ -49,10 +49,7 @@ The page key opens the page itself, again with AES-GCM. The browser now holds th
 
 ### Why not lock the page with the password directly?
 
-That would work, and it would be shorter. The extra layers buy two things:
-
-- **Updating without the password.** Locking a new version needs only the public key, which is right here in the repo. Whoever edits the page never has to be told the password.
-- **Changing the password cheaply.** Only the small private key file is locked again. The page stays as it is.
+That would work, and it would be shorter. The extra layers buy one big thing: **updating without the password.** Locking a new version needs only the public key, which is right here in the repo. Whoever edits the page, a person or an AI agent, never has to be told the password.
 
 RSA doesn't lock the page itself because it can only handle a few hundred bytes. Using RSA for a small key and AES for the big data is called **hybrid encryption**. HTTPS is built on the same idea of public keys protecting a fast shared key.
 
@@ -108,7 +105,7 @@ flowchart TB
 
 ### Where the password is used
 
-The deploy doesn't need it. It is stored once, as a GitHub Actions secret named `CARDS_PASSWORD`, and only the **Set password** workflow reads it. You run that workflow by hand, the first time and whenever the password changes. It makes the keys, or locks the private key again with the new password, and commits the result. GitHub hides the value of a secret, even from the repo's owner.
+The deploy doesn't need it. It is stored once, as a GitHub Actions secret named `CARDS_PASSWORD`, and only the **Set password** workflow reads it. You run that workflow by hand, the first time and whenever the password changes. It makes the keys, or replaces them when the password changes, and commits the result. GitHub never shows a saved secret again, not even to the repo's owner, so keep the password in your password manager.
 
 ## Update the page
 
@@ -124,12 +121,51 @@ git commit -m "feat: update the page"
 git push
 ```
 
-To change the password, follow the steps in [CLAUDE.md](CLAUDE.md), which also holds the project's rules.
+If you already have the latest `page.html`, skip `decrypt`. Always start with `git pull`, because the public key changes whenever the password does.
+
+## Change the password
+
+You do this on GitHub, and it works from a phone. **You never give the password to an AI agent**, neither the old one nor the new one.
+
+1. Open [the repo's secrets](https://github.com/jadia/cards/settings/secrets/actions).
+2. Add a secret named `CARDS_PASSWORD_OLD` with your **current** password.
+3. Edit `CARDS_PASSWORD` and enter the **new** one. It needs at least 8 characters, and longer is safer.
+4. Open [the Set password workflow](https://github.com/jadia/cards/actions/workflows/set-password.yml), tap **Run workflow**, and wait for the green tick.
+5. Open the page and unlock it with the new password. Your devices ask for it again.
+6. Delete the `CARDS_PASSWORD_OLD` secret.
+
+**Why does it need the old password?** The page can only be opened with it. The workflow opens the page in memory, makes a completely new pair of keys, locks the page with them and commits the result. Nothing readable is saved or printed. Because the keys are new, the old password can't open anything made after the change, even with the old files from git history.
+
+If the run fails, nothing has changed and your current password still works on the page. The error on the run's page says what to fix.
+
+## Things you may need later
+
+| You want to | What to do | Needs the password? |
+|---|---|---|
+| Change what the page says | [Update the page](#update-the-page), or ask an AI agent and give it `page.html` | Only to get `page.html` back with `decrypt` |
+| Change the look of the lock screen | Edit `index.html` and push | No |
+| Change the password | [The steps above](#change-the-password) | Yes, typed by you on GitHub |
+| Set a new one after forgetting it | Nobody can recover it. Delete the `keys` folder, save a new `CARDS_PASSWORD`, run **Set password**, then `git pull`, `encrypt` and push. This needs a saved `page.html` | A new one |
+| Act on a leaked password | Change it. Then assume that someone has read the versions up to that day, because those stay in git history | Yes |
+| Lock a lost phone out | Change the password. The key saved on that phone stops working on the site | Yes |
+| Go back to an older version | Before a password change: `git revert` the commit that updated `page.enc.json`. After one, older files no longer fit the new keys, so edit `page.html` instead | No |
+| Take the page offline | **Settings > Pages > Unpublish site**, or make the repo private | No |
+| Lock another page the same way | Copy this repo without `keys` and `page.enc.json`, then follow the first setup in [CLAUDE.md](CLAUDE.md) | A new one |
+
+Keep a copy of `page.html` somewhere private. It's your backup if you ever forget the password.
+
+## Working with an AI agent
+
+Point the agent at this repo. [CLAUDE.md](CLAUDE.md) tells it the rules, the commands and what it must never do.
+
+- **It can do alone:** change the page if you give it `page.html`, change the lock screen, and push.
+- **It needs you for:** anything with the password. You run `decrypt` on your own computer and type it there, or you save it as a secret on GitHub.
+- **Don't paste the password into a chat.** Chats are saved. If it happens, change the password.
 
 ## What it doesn't protect against
 
 - **Guessing.** Anyone can download the files and try passwords for as long as they like, with nothing to slow them down except the million rounds. The lock is only as strong as the password.
-- **Old versions.** Git keeps every version. After a password change, the old password still opens the old copies in the history.
+- **Old versions.** Git keeps every version. After a password change, the old password still opens the copies from before it, but nothing newer.
 - **Your own device.** If you keep a device unlocked, anyone who can use its browser can open the page.
 - **Being noticed.** People can see that a locked page exists, just not what it says.
 

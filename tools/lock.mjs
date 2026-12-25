@@ -28,37 +28,55 @@ async function unwrap(password) {
 const stop = m => { console.log((process.env.GITHUB_ACTIONS ? '::error::' : '') + m); process.exit(1); };
 const env = n => (process.env[n] || '').trim();
 
+async function newKeys(password) {
+  const pair = await subtle.generateKey({ ...RSA, modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]) }, true, ['encrypt', 'decrypt']);
+  return { pub: await subtle.exportKey('jwk', pair.publicKey), priv: await wrap(await subtle.exportKey('pkcs8', pair.privateKey), password) };
+}
+function saveKeys(k) {
+  mkdirSync(path('keys'), { recursive: true });
+  save('keys/public.json', k.pub);
+  save('keys/private.enc.json', k.priv);
+}
+async function sealPage(jwk, page) {
+  const pub = await subtle.importKey('jwk', jwk, RSA, false, ['encrypt']), raw = rnd(32), iv = rnd(12);
+  const key = await subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
+  return { key: b64(await subtle.encrypt(RSA, pub, raw)), iv: b64(iv), data: b64(await subtle.encrypt({ name: 'AES-GCM', iv }, key, page)) };
+}
+async function openPage(pkcs8) {
+  const p = read('page.enc.json'), own = await subtle.importKey('pkcs8', pkcs8, RSA, false, ['decrypt']);
+  const raw = await subtle.decrypt(RSA, own, un(p.key)).catch(() => stop('The page was locked with other keys. Run git pull, then lock it again from page.html: node tools/lock.mjs encrypt'));
+  const key = await subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+  return subtle.decrypt({ name: 'AES-GCM', iv: un(p.iv) }, key, un(p.data));
+}
+
 async function setup() {
   const now = env('CARDS_PASSWORD'), old = env('CARDS_PASSWORD_OLD');
   if (!now) stop('The CARDS_PASSWORD secret is missing.');
   if (now.length < 8) stop('CARDS_PASSWORD is too short. Use at least 8 characters. Longer is safer.');
   if (!has('keys/private.enc.json')) {
-    const pair = await subtle.generateKey({ ...RSA, modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]) }, true, ['encrypt', 'decrypt']);
-    mkdirSync(path('keys'), { recursive: true });
-    save('keys/public.json', await subtle.exportKey('jwk', pair.publicKey));
-    save('keys/private.enc.json', await wrap(await subtle.exportKey('pkcs8', pair.privateKey), now));
-    return console.log('The keys are made. Now run: node tools/lock.mjs encrypt');
+    saveKeys(await newKeys(now));
+    return console.log('The keys are made. Now lock the page: node tools/lock.mjs encrypt');
   }
   if (await unwrap(now)) return console.log('This password already opens the page. Nothing to change.');
-  const key = old && await unwrap(old);
-  if (!key) stop('This is a new password. Put the current one in the CARDS_PASSWORD_OLD secret and run this again.');
-  save('keys/private.enc.json', await wrap(key, now));
-  console.log('The password is changed.');
+  const pkcs8 = old && await unwrap(old);
+  if (!pkcs8) stop('This is a new password. Put the current one in the CARDS_PASSWORD_OLD secret and run this again.');
+  // New keys, not just a new lock on the old ones: the old key file stays in git history,
+  // and the old password must not open anything made from now on.
+  const keys = await newKeys(now), page = has('page.enc.json') && await sealPage(keys.pub, await openPage(pkcs8));
+  saveKeys(keys);
+  if (page) save('page.enc.json', page);
+  console.log('The password is changed, and the page is locked again with new keys.');
 }
 async function encrypt() {
   if (!has('page.html')) stop('page.html is missing. Get it back with: node tools/lock.mjs decrypt');
   if (!has('keys/public.json')) stop('There are no keys yet. Run the "Set password" workflow first, then git pull.');
-  const pub = await subtle.importKey('jwk', read('keys/public.json'), RSA, false, ['encrypt']), raw = rnd(32), iv = rnd(12);
-  const key = await subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
-  save('page.enc.json', { key: b64(await subtle.encrypt(RSA, pub, raw)), iv: b64(iv), data: b64(await subtle.encrypt({ name: 'AES-GCM', iv }, key, readFileSync(path('page.html')))) });
+  save('page.enc.json', await sealPage(read('keys/public.json'), readFileSync(path('page.html'))));
   console.log('page.enc.json is ready to commit.');
 }
 async function decrypt() {
   const pkcs8 = await unwrap(env('CARDS_PASSWORD') || await ask('Password: '));
   if (!pkcs8) stop('That password does not work.');
-  const p = read('page.enc.json'), raw = await subtle.decrypt(RSA, await subtle.importKey('pkcs8', pkcs8, RSA, false, ['decrypt']), un(p.key));
-  const key = await subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
-  writeFileSync(path('page.html'), Buffer.from(await subtle.decrypt({ name: 'AES-GCM', iv: un(p.iv) }, key, un(p.data))));
+  writeFileSync(path('page.html'), Buffer.from(await openPage(pkcs8)));
   console.log('page.html is written. Git ignores it, so keep it that way.');
 }
 function ask(label) { // reads a line without showing it
