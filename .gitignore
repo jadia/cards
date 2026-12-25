@@ -1,0 +1,8 @@
+# The readable page. Never commit it.
+page.html
+*.plain.html
+
+node_modules/
+.DS_Store
+.idea/
+.vscode/

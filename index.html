@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Locked page</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="only light"><meta name="robots" content="noindex,nofollow,noarchive">
+<style>
+:root{color-scheme:only light}*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:20px;background:#fff;color:#101418;font:17px/1.5 system-ui,sans-serif}
+form{width:100%;max-width:360px;display:grid;gap:14px}h1{margin:0;font-size:28px;line-height:1.2}h1::before{content:"";display:block;width:34px;height:5px;border-radius:3px;background:#ff2d95;margin-bottom:12px}
+label{font-weight:600}input[type=password]{width:100%;height:52px;margin-top:6px;padding:0 14px;font:inherit;color:inherit;background:#fff;border:1px solid #6b7680;border-radius:10px}
+.keep{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:400}.keep input{width:22px;height:22px;accent-color:#ff2d95}
+button{height:52px;border:0;border-radius:10px;background:#ffd84a;color:#101418;font:inherit;font-weight:700;cursor:pointer}button:disabled{opacity:.6}
+:focus-visible{outline:3px solid #1457c8;outline-offset:2px}#msg{margin:0;min-height:26px;color:#b3261e}.vh{position:absolute;opacity:0;pointer-events:none;height:0;width:0}
+</style></head><body>
+<form id="f"><h1>This page is locked</h1>
+<input class="vh" type="text" name="username" autocomplete="username" value="cards" tabindex="-1" aria-hidden="true" readonly>
+<label>Password<input id="p" type="password" name="password" autocomplete="current-password" required></label>
+<label class="keep"><input id="k" type="checkbox" checked> Keep this device unlocked</label>
+<button id="b">Unlock</button><p id="msg" role="status"></p><noscript>This page needs JavaScript to unlock.</noscript></form>
+<script>
+(()=>{
+const $=i=>document.getElementById(i),un=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),to=b=>btoa(String.fromCharCode(...new Uint8Array(b))),RSA={name:'RSA-OAEP',hash:'SHA-256'},GCM=iv=>({name:'AES-GCM',iv:un(iv)}),S=crypto.subtle;
+const load=n=>fetch(n,{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null);
+const files=Promise.all([load('keys/private.enc.json'),load('page.enc.json')]);
+const store={get(){try{return localStorage.getItem('cardsKey')}catch{return null}},set(v){try{localStorage.setItem('cardsKey',v)}catch{}},del(){try{localStorage.removeItem('cardsKey')}catch{}}};
+const aes=raw=>S.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+async function derive(password,k){const b=await S.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveBits']);return S.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:un(k.salt),iterations:k.rounds},b,256)}
+async function open_(raw,k,p){const own=await S.importKey('pkcs8',await S.decrypt(GCM(k.iv),await aes(raw),un(k.data)),RSA,false,['decrypt']);
+ return new TextDecoder().decode(await S.decrypt(GCM(p.iv),await aes(await S.decrypt(RSA,own,un(p.key))),un(p.data)))}
+function show(html){document.open();document.write(html);document.close();
+ const w=document.createElement('p'),b=document.createElement('button');w.style.cssText='text-align:center;padding:0 0 32px';b.type='button';b.textContent='Lock this page';b.onclick=()=>{store.del();location.replace(location.pathname)};w.append(b);document.body.append(w)}
+$('f').onsubmit=async e=>{e.preventDefault();$('b').disabled=true;$('msg').textContent='Unlocking...';const [k,p]=await files;
+ if(!k||!p){$('msg').textContent='The page isn\u2019t ready yet, or you\u2019re offline.';$('b').disabled=false;return}
+ try{const raw=await derive($('p').value.trim(),k),html=await open_(raw,k,p);if($('k').checked)store.set(to(raw));show(html)}
+ catch{$('msg').textContent='That password didn\u2019t work. Try again.';$('b').disabled=false;$('p').select()}};
+(async()=>{const s=store.get();if(!s)return;const [k,p]=await files;if(k&&p)try{show(await open_(un(s),k,p))}catch{store.del()}})();
+})();
+</script></body></html>
