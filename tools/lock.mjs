@@ -3,7 +3,7 @@
 //   node tools/lock.mjs setup      make the keys, or change the password (run by the "Set password" workflow)
 //   node tools/lock.mjs encrypt    page.html -> page.enc.json (needs no password)
 //   node tools/lock.mjs decrypt    page.enc.json -> page.html (asks for the password)
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { webcrypto } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
@@ -34,6 +34,7 @@ async function setup() {
   if (now.length < 8) stop('CARDS_PASSWORD is too short. Use at least 8 characters. Longer is safer.');
   if (!has('keys/private.enc.json')) {
     const pair = await subtle.generateKey({ ...RSA, modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]) }, true, ['encrypt', 'decrypt']);
+    mkdirSync(path('keys'), { recursive: true });
     save('keys/public.json', await subtle.exportKey('jwk', pair.publicKey));
     save('keys/private.enc.json', await wrap(await subtle.exportKey('pkcs8', pair.privateKey), now));
     return console.log('The keys are made. Now run: node tools/lock.mjs encrypt');
